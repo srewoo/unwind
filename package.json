@@ -1,0 +1,15 @@
+{
+  "name": "unwind-extension",
+  "version": "1.0",
+  "private": true,
+  "type": "module",
+  "description": "Unwind — a private, no-backend, on-device reflective-support Chrome extension.",
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "test": "node scripts/test.mjs",
+    "eval": "node scripts/eval.mjs",
+    "build": "node scripts/build.mjs",
+    "verify": "npm run check && npm run test",
+    "clean": "rm -rf dist"
+  }
+}

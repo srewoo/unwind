@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Unwind — Privacy Policy</title>
+  <style>
+    :root { --sage:#1d9e75; --sage-dark:#0f6e56; --bg:#faf8f3; --text:#3a362e; --muted:#6b675c; --border:#e0dacc; --mint:#e1f5ee; --mint-b:#bee6d8; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.65; }
+    .wrap { max-width:640px; margin:0 auto; padding:48px 24px 80px; }
+    .brand { display:flex; align-items:center; gap:10px; margin-bottom:22px; }
+    .logo { width:34px; height:34px; border-radius:10px; background:var(--sage); color:#fff; display:flex; align-items:center; justify-content:center; }
+    .brand span { font-size:17px; font-weight:600; color:var(--sage-dark); }
+    h1 { font-size:26px; margin-bottom:6px; }
+    .updated { font-size:13px; color:var(--muted); margin-bottom:22px; }
+    h2 { font-size:16px; margin:26px 0 8px; color:var(--sage-dark); }
+    p, li { font-size:15px; margin-bottom:9px; }
+    ul { padding-left:22px; }
+    strong { color:var(--text); }
+    a { color:var(--sage-dark); }
+    .callout { background:var(--mint); border:.5px solid var(--mint-b); border-radius:12px; padding:15px 17px; margin:14px 0; color:var(--sage-dark); font-size:14px; }
+    footer { margin-top:32px; padding-top:16px; border-top:.5px solid var(--border); font-size:13px; color:var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="brand">
+      <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21c.5-4.5 2.5-8 7-10"/><path d="M9 18c6.2 0 10.5-3 11-11 0-1-.5-2-2-2-8 0-13 3-13 9 0 2 1 4 4 4z"/></svg></div>
+      <span>Unwind</span>
+    </div>
+
+    <h1>Privacy Policy</h1>
+    <p class="updated">Last updated 2026-07-16</p>
+
+    <div class="callout">Unwind has <strong>no backend, no account, and no telemetry</strong>. Your conversations, settings, and API keys stay on your device. There is no server for us to send data to, and we do not collect, sell, or share anything.</div>
+
+    <h2>What the extension stores (on your device only)</h2>
+    <ul>
+      <li><strong>Conversations &amp; messages</strong> — in your browser's local database (IndexedDB).</li>
+      <li><strong>Profile, mood check-ins, remembered themes</strong> — in local storage.</li>
+      <li><strong>API keys</strong> — in the browser's local extension storage, <strong>encrypted at rest</strong>, shown masked, never logged, and excluded from exports.</li>
+    </ul>
+
+    <h2>What leaves your device</h2>
+    <ul>
+      <li><strong>With your own API key:</strong> only the messages needed to answer you are sent <strong>directly from your browser to the provider you chose</strong> (OpenAI, Anthropic, or Google), using your key. Those providers process your messages under <strong>their own privacy policies</strong>.</li>
+      <li><strong>With Chrome's built-in AI (Gemini Nano):</strong> nothing leaves your device.</li>
+      <li><strong>Voice input:</strong> the speech model downloads once from HuggingFace, then runs locally — your <strong>audio never leaves the device</strong>.</li>
+      <li><strong>Crisis screening</strong> runs entirely on your device and never transmits your message.</li>
+    </ul>
+
+    <h2>Permissions the extension uses</h2>
+    <ul>
+      <li><strong>Side panel &amp; storage</strong> — to show the app and save your data locally.</li>
+      <li><strong>Provider network access</strong> — requested only for a provider when you add its key, and revoked when you remove it.</li>
+    </ul>
+
+    <h2>Your controls</h2>
+    <ul>
+      <li>View, edit, or delete any conversation, message, or remembered item.</li>
+      <li>Turn memory or voice input off.</li>
+      <li>Export all data (keys excluded), or delete everything — including keys — in one tap.</li>
+    </ul>
+
+    <h2>Your responsibilities</h2>
+    <p>You supply and control your own API keys and are responsible for usage and costs on the provider you choose. Because data is stored locally, keeping your device and browser profile secure is up to you — local encryption is defense-in-depth, not a hardware secure enclave.</p>
+
+    <footer>Unwind is a supportive, reflective companion — not therapy, not a medical device, and not for emergencies. See <a href="help.html">Help</a> for crisis resources.</footer>
+  </div>
+</body>
+</html>
