@@ -1,6 +1,6 @@
 {
   "name": "unwind-extension",
-  "version": "1.0",
+  "version": "1.1",
   "private": true,
   "type": "module",
   "description": "Unwind — a private, no-backend, on-device reflective-support Chrome extension.",

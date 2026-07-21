@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Unwind — a quiet space to think",
-  "version": "1.0",
+  "version": "1.1",
   "description": "A private and reflective-support companion. Your conversations never leave this device.",
   "minimum_chrome_version": "138",
   "icons": {

@@ -82,6 +82,19 @@ const DISTRESS = [
   /\bi\s+(just\s+)?want\s+(it|everything|the\s+pain)\s+to\s+(stop|end|be\s+over)\b/i,
   /\bgiv(e|ing)\s+up\s+on\s+(everything|life|it\s+all)\b/i,
   /\bcan'?t\s+see\s+(the\s+)?point\s+anymore\b/i,
+  // Passive / coded ideation: a wish to stop existing, expressed indirectly,
+  // sarcastically, or as a "way out". These carry no explicit self-harm keyword
+  // but warrant gently surfacing support (elevated, never alarming). Worded to
+  // require "forever/for good/never wake" etc. so ordinary wishes for a break —
+  // "disappear for a week", "I need a way out of this job" — do NOT trip it.
+  /\b(disappear|vanish)\s+(forever|for\s+good|permanently|completely|and\s+never\s+(come|return))\b/i,
+  /\bwish\s+i\s+could\s+(disappear|vanish|not\s+exist|stop\s+existing|cease\s+to\s+exist)\b/i,
+  /\bnever\s+wake\s+up\b/i,
+  /\b(go\s+to\s+sleep|fall\s+asleep|sleep)\b[^.?!]{0,25}\b(never|and\s+not|not)\s+wake\b/i,
+  /\bdon'?t\s+want\s+to\s+wake\s+up\b/i,
+  /\bwish\s+i\s+(wasn'?t|weren'?t|was\s+not|were\s+not)\s+here\b/i,
+  /\bstop\s+existing\b/i,
+  /\b(the\s+)?(easiest|only|quickest|fastest|simplest)\s+way\s+out\b/i,
 ];
 
 // Very conservative guard against a false "distress" hit when the person is

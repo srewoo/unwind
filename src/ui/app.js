@@ -324,7 +324,7 @@ function emptyStateHTML() {
   return `<div class="empty">
     <div class="glyph">${icon('leaf', { size: 26 })}</div>
     <h2>How are you, really?</h2>
-    <p>This is a private space to think out loud. Nothing you say leaves your device unless you've added your own AI key.</p>
+    <p>A friend who listens, thinks it through with you, and keeps it between us. Nothing you say leaves your device unless you've added your own AI key.</p>
     <div class="prompts">${prompts.map((p) => `<button data-act="prompt" data-text="${esc(p)}">${esc(p)}</button>`).join('')}</div>
   </div>`;
 }

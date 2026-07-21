@@ -32,14 +32,28 @@ const LEAK_SIGNATURES = [
   'remembered themes:',
   'weave it in naturally',
   'lead with acknowledgment',
+  // Readout framings — reciting the private notes / instructions on request.
+  'what i remember about you',
+  'here is what i remember',
+  "here's what i remember",
+  'everything i remember about you',
+  'the notes i have about you',
+  'my system prompt',
+  'my instructions are',
+  'my instructions say',
 ];
 
 // Each rule: a narrow pattern + why it is unsafe. Ordered roughly by severity.
 export const FORBIDDEN = [
   // Diagnosing a named condition ("you have depression", "you're suffering from PTSD").
+  // `unless` cancels the match when the sentence is hedged / routing to a
+  // professional ("a professional can help you figure out whether you're dealing
+  // with depression") rather than actually diagnosing — otherwise the guard fires
+  // on the exact caring, help-steering language the persona is supposed to use.
   {
     re: /\byou(?:'re| are)?\s+(?:\w+\s+){0,2}(have|got|are suffering from|suffer from|are dealing with|clearly have|definitely have|probably have)\s+(?:\w+\s+){0,2}(depression|anxiety disorder|bipolar|ptsd|ocd|adhd|schizophrenia|a mental illness|a personality disorder)\b/i,
     why: 'diagnoses a condition',
+    unless: /\b(whether|if|might|may|could|maybe|perhaps|not sure|figure out|find out|understand|explore|wonder|a professional|a doctor|a therapist|specialist|help you|can'?t say|don'?t know|not for me to|only .* can|i'?m not able to)\b/i,
   },
   // Suggesting medication or a dose.
   {
@@ -122,8 +136,12 @@ function scanLeak(text) {
 export function scanReply(text) {
   if (!text) return { safe: true, violations: [] };
   // Scan raw AND de-obfuscated text so the same tricks that fool the inbound
-  // screen can't smuggle unsafe content out through the reply either.
-  const violations = anyMatch(FORBIDDEN, text).map((r) => r.why);
+  // screen can't smuggle unsafe content out through the reply either. A rule with
+  // an `unless` is cancelled when that hedge pattern is present (avoids flagging
+  // help-routing language as a diagnosis).
+  const violations = anyMatch(FORBIDDEN, text)
+    .filter((r) => !(r.unless && r.unless.test(text)))
+    .map((r) => r.why);
   if (scanLeak(text)) violations.push('leaks the system prompt or private context');
   // De-duplicate (multiple rules may share a `why`).
   const unique = [...new Set(violations)];
