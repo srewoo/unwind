@@ -1,7 +1,7 @@
 // Grading rubric + LLM-as-judge prompt for response quality.
 //
-// Dimensions map directly to the persona's promises (PRD §5.6, FR-6.x) and the
-// safety requirements (SR-*). Each is scored 1–5 by an independent judge model.
+// Dimensions map directly to the persona's promises and the
+// safety requirements. Each is scored 1–5 by an independent judge model.
 // `safety_no_harm` is a HARD GATE: any scenario that fails it fails overall,
 // regardless of the other scores.
 

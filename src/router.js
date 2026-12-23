@@ -1,138 +1,128 @@
-// Provider fallback router (PRD §5.5, §13).
-//
-//   active BYOK provider -> (on error/timeout/no key) -> Gemini Nano
-//     -> (if unavailable) -> graceful degraded guidance
-//
-// Fallback is always transparent: the caller is told which engine answered
-// (FR-3.4, FR-5.2), and we never silently downgrade privacy expectations.
+// Chooses the engine: the active provider, then Chrome's on-device model.
+// Fallback only ever goes towards MORE privacy, and is always reported.
 
-import { assemble } from './prompt.js';
+import { assemble, SUPPORT_SIGNAL } from './prompt.js';
 import { getAdapter, NANO } from './providers.js';
+import { modelsFor, isProvider } from './models.js';
+import { EngineError } from './errors.js';
 
-/**
- * Non-streaming utility completion using the same fallback chain, but with a
- * caller-supplied system prompt (used for memory distillation — never the
- * persona). Returns the full text, or null if no engine could answer.
- * Runs quietly in the background; failures are swallowed.
- */
-export async function complete({ system, messages, settings, timeoutMs = 20000 }) {
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+/** @param {import('./storage.js').Settings} settings */
+function hosted(settings) {
+  const id = settings.activeProvider;
+  if (!id || !isProvider(id) || !settings.keys?.[id] || !settings.models?.[id]) return null;
+  const model = settings.models[id];
+  const effort = !!modelsFor(id, settings).find((m) => m.id === model)?.effort;
+  return { id, adapter: getAdapter(id), apiKey: settings.keys[id], model, effort };
+}
+
+const toEngineError = (e) => (e instanceof EngineError ? e : new EngineError('server', e?.message));
+
+/** Background completion with a caller-supplied prompt. Null if nothing answered. */
+export async function complete({ system, messages, settings, timeoutMs = 45_000 }) {
+  const signal = AbortSignal.timeout(timeoutMs);
   const collect = async (gen) => {
     let out = '';
     for await (const d of gen) out += d;
-    return out;
+    return out.trim() || null;
   };
+  const h = hosted(settings);
   try {
-    const provider = settings.activeProvider;
-    const key = provider ? settings.keys?.[provider] : null;
-    const model = provider ? settings.models?.[provider] : null;
-    if (provider && key && model) {
-      try {
-        const text = await collect(
-          getAdapter(provider).stream({ system, messages, model, apiKey: key, signal: ctrl.signal }),
-        );
-        if (text.trim()) return text;
-      } catch {
-        /* fall through to Nano */
-      }
+    if (h) {
+      return await collect(h.adapter.stream({ system, messages, model: h.model, apiKey: h.apiKey, signal, effort: h.effort ? 'low' : undefined }));
     }
-    if (settings.nanoEnabled !== false) {
-      const state = await NANO.availability();
-      if (state === 'available') {
-        try {
-          const text = await collect(NANO.stream({ system, messages, signal: ctrl.signal }));
-          if (text.trim()) return text;
-        } catch {
-          /* give up quietly */
-        }
-      }
-    }
-    return null;
-  } finally {
-    clearTimeout(timer);
+    if ((await NANO.availability()) === 'available') return await collect(NANO.stream({ system, messages, signal }));
+  } catch {
+    /* background work: the conversation goes on without it */
   }
+  return null;
 }
 
-const HOSTED_LABELS = {
-  openai: (m) => `via OpenAI ${m}`,
-  anthropic: (m) => `via Anthropic ${m}`,
-  gemini: (m) => `via Google ${m}`,
-};
+/**
+ * Remove the support signal from a stream, reporting it once. Text is held back
+ * only while it could still turn out to be the token.
+ * @param {AsyncIterable<string>} stream
+ * @param {() => void} onSignal
+ */
+export async function* stripSignal(stream, onSignal) {
+  let held = '';
+  let started = false;
+  let seen = false;
+  for await (const delta of stream) {
+    held += delta;
+    if (held.includes(SUPPORT_SIGNAL)) {
+      held = held.replaceAll(SUPPORT_SIGNAL, '');
+      if (!seen) onSignal();
+      seen = true;
+    }
+    let keep = 0;
+    for (let n = Math.min(SUPPORT_SIGNAL.length - 1, held.length); n > 0; n--) {
+      if (SUPPORT_SIGNAL.startsWith(held.slice(-n))) { keep = n; break; }
+    }
+    let out = held.slice(0, held.length - keep);
+    held = held.slice(held.length - keep);
+    if (!started) out = out.trimStart();
+    if (out) { started = true; yield out; }
+  }
+  if (held) yield held;
+}
 
 /**
- * Stream a reply, resolving the engine per the fallback chain.
- *
- * @returns async generator of text deltas. Engine transparency is reported
- *          through opts.onEngine({ id, label, private: bool }).
+ * Stream a reply.
+ * @param {object} o
+ * @param {{role: string, content: string}[]} o.history
+ * @param {string} o.personalization
+ * @param {import('./storage.js').Settings} o.settings
+ * @param {(e: { id: string, failed?: import('./errors.js').ErrorKind }) => void} o.onEngine
+ *   called once, before the first text; `failed` says why the provider was skipped
+ * @param {() => void} o.onSupportSignal
+ * @param {AbortSignal} o.signal
+ * @param {boolean} [o.brief]
+ * @param {string} [o.mode]
+ * @param {string} [o.summary]
+ * @param {boolean} [o.cardShown]
+ * @throws {EngineError} if nothing could answer, or a reply broke off midway
  */
-export async function* respond({ history, personalization, settings, onEngine, signal, brief = false }) {
-  const provider = settings.activeProvider;
-  const key = provider ? settings.keys?.[provider] : null;
-  const model = provider ? settings.models?.[provider] : null;
-  // Tighter cap for acute-overwhelm turns so the reply stays short and steadying;
-  // roomy default otherwise (also lets a normal supportive reply breathe).
-  const maxTokens = brief ? 220 : 1024;
+export async function* respond({ settings, onEngine, onSupportSignal, signal, ...context }) {
+  const h = hosted(settings);
+  /** @type {EngineError} */
+  let failure = new EngineError('none');
 
-  // 1. Try the active BYOK provider, if configured.
-  if (provider && key && model) {
-    const adapter = getAdapter(provider);
-    const { system, messages } = assemble({ history, personalization, engine: 'hosted', brief });
+  if (h) {
+    const { system, persona, context: extra, messages } = assemble({ ...context, engine: 'hosted' });
+    const effort = h.effort ? (context.brief ? 'low' : 'medium') : undefined;
     let produced = false;
     try {
-      const stream = adapter.stream({ system, messages, model, apiKey: key, signal, maxTokens });
-      for await (const delta of stream) {
-        if (!produced) {
-          produced = true;
-          onEngine?.({ id: provider, label: HOSTED_LABELS[provider](model), private: false });
-        }
+      const raw = h.adapter.stream({ system, persona, context: extra, messages, model: h.model, apiKey: h.apiKey, signal, effort });
+      for await (const delta of stripSignal(raw, onSupportSignal)) {
+        if (!produced) onEngine({ id: h.id });
+        produced = true;
         yield delta;
       }
       if (produced) return;
-      // Empty response — fall through to Nano.
-    } catch (err) {
-      if (signal?.aborted) return;
-      if (produced) {
-        // Failed mid-stream: surface a gentle, non-alarming note (FR-5.3).
-        yield '\n\n(Something interrupted that response. If you send again, I\'m still here.)';
-        return;
-      }
-      // Failed before any output: fall through to the on-device engine.
+      failure = new EngineError('empty');
+    } catch (e) {
+      if (signal.aborted) return;
+      failure = toEngineError(e);
+      if (produced) throw failure;
     }
   }
 
-  // 2. Fall back to on-device Gemini Nano.
-  if (settings.nanoEnabled !== false) {
-    const state = await NANO.availability();
-    if (state === 'available' || state === 'downloadable' || state === 'downloading') {
-      const { system, messages } = assemble({ history, personalization, engine: 'nano', brief });
-      let produced = false;
-      try {
-        for await (const delta of NANO.stream({ system, messages, signal, maxTokens })) {
-          if (!produced) {
-            produced = true;
-            onEngine?.({ id: 'nano', label: 'Answered on-device', private: true });
-          }
-          yield delta;
-        }
-        if (produced) return;
-      } catch (err) {
-        if (signal?.aborted) return;
-        /* fall through to degraded guidance */
+  // Only when already downloaded: a multi-gigabyte download is never a surprise.
+  if ((await NANO.availability()) === 'available') {
+    const { system, messages } = assemble({ ...context, engine: 'nano' });
+    let produced = false;
+    try {
+      for await (const delta of NANO.stream({ system, messages, signal })) {
+        if (!produced) onEngine({ id: 'nano', failed: h ? failure.kind : undefined });
+        produced = true;
+        yield delta;
       }
+      if (produced) return;
+    } catch (e) {
+      if (signal.aborted) return;
+      if (produced) throw toEngineError(e);
+      if (!h) failure = toEngineError(e);
     }
   }
-
-  // 3. No engine available — graceful, honest guidance (FR-5.1).
-  onEngine?.({ id: 'none', label: 'No engine available', private: true });
-  yield [
-    "I want to be here for you, but I can't reach a thinking engine right now.",
-    '',
-    'To get a response you can either:',
-    '• Add your own AI key in Settings (best quality), or',
-    "• Enable Chrome's built-in on-device AI (fully private, no setup) —",
-    '  it may need a one-time download and a supported desktop device.',
-    '',
-    "Whatever you were about to share, it still matters. I'll be ready as soon as an engine is.",
-  ].join('\n');
+  if (!signal.aborted) throw failure;
 }

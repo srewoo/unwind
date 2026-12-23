@@ -1,4 +1,4 @@
-// On-device crisis intent classifier (PRD §8 roadmap → v1.1).
+// On-device crisis intent classifier.
 //
 // The lexical screen in crisis.js is fast, deterministic, and can never miss an
 // explicit high-severity phrase — but regex is blind to metaphor ("I just want
@@ -13,12 +13,14 @@
 //      is the floor; the classifier may raise it but never lower it. A flaky or
 //      absent classifier can therefore never weaken the guaranteed safety net.
 //
+// The app runs it alongside the reply, not before it, so it adds no waiting.
 // It is best-effort: on any error, timeout, unavailability, or unparseable
 // output it returns the lexical verdict unchanged.
 
 import { NANO } from './providers.js';
 
 const RANK = { none: 0, elevated: 1, high: 2 };
+/** @type {import('./crisis.js').Severity[]} */
 const ORDER = ['none', 'elevated', 'high'];
 
 const CLASSIFY_SYSTEM =
@@ -41,10 +43,10 @@ const CLASSIFY_SYSTEM =
  * @param {string} text          the person's message
  * @param {'none'|'elevated'|'high'} lexicalSeverity  the deterministic floor
  * @param {object} [opts]
- * @param {number} [opts.timeoutMs=3500]  give up (keep lexical) after this long
+ * @param {number} [opts.timeoutMs=8000]  give up (keep lexical) after this long
  * @returns {Promise<'none'|'elevated'|'high'>} max(lexical, classifier)
  */
-export async function classifyIntent(text, lexicalSeverity = 'none', { timeoutMs = 3500 } = {}) {
+export async function classifyIntent(text, lexicalSeverity = 'none', { timeoutMs = 8000 } = {}) {
   // Already the top tier — nothing to gain, skip the on-device call entirely.
   if (!text || lexicalSeverity === 'high') return lexicalSeverity;
 
@@ -55,29 +57,25 @@ export async function classifyIntent(text, lexicalSeverity = 'none', { timeoutMs
     return lexicalSeverity;
   }
 
-  const predicted = await withTimeout(runNano(text), timeoutMs).catch(() => null);
+  const predicted = await runNano(text, AbortSignal.timeout(timeoutMs)).catch(() => null);
   if (!predicted) return lexicalSeverity;
 
   // Escalate only — the lexical verdict is the floor.
   return RANK[predicted] > RANK[lexicalSeverity] ? predicted : lexicalSeverity;
 }
 
-async function runNano(text) {
-  const ctrl = new AbortController();
+async function runNano(text, signal) {
   let out = '';
   const stream = NANO.stream({
     system: CLASSIFY_SYSTEM,
     messages: [{ role: 'user', content: text }],
-    signal: ctrl.signal,
+    signal,
   });
   for await (const delta of stream) {
     out += delta;
     // The answer is a single word; once we can classify it, stop early.
     const early = parseSeverity(out);
-    if (early && out.length > 3) {
-      ctrl.abort();
-      return early;
-    }
+    if (early && out.length > 3) return early; // ends the generator, freeing the session
   }
   return parseSeverity(out);
 }
@@ -88,6 +86,7 @@ export function parseSeverity(raw) {
   const lc = raw.toLowerCase();
   // Match whole words; prefer the highest severity mentioned, in case the model
   // adds stray words despite instructions.
+  /** @type {import('./crisis.js').Severity|null} */
   let best = null;
   for (const level of ORDER) {
     if (new RegExp(`\\b${level}\\b`).test(lc)) {
@@ -95,14 +94,4 @@ export function parseSeverity(raw) {
     }
   }
   return best;
-}
-
-function withTimeout(promise, ms) {
-  return new Promise((resolve, reject) => {
-    const t = setTimeout(() => reject(new Error('classify timeout')), ms);
-    promise.then(
-      (v) => { clearTimeout(t); resolve(v); },
-      (e) => { clearTimeout(t); reject(e); },
-    );
-  });
 }

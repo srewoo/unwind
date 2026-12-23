@@ -1,71 +1,41 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Unwind — Help</title>
-  <style>
-    :root { --sage:#1d9e75; --sage-dark:#0f6e56; --bg:#faf8f3; --text:#3a362e; --muted:#6b675c; --border:#e0dacc; --mint:#e1f5ee; --mint-b:#bee6d8; --danger-soft:#f7e7e3; }
-    * { box-sizing:border-box; margin:0; padding:0; }
-    body { font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--text); line-height:1.65; }
-    .wrap { max-width:640px; margin:0 auto; padding:48px 24px 80px; }
-    .brand { display:flex; align-items:center; gap:10px; margin-bottom:24px; }
-    .logo { width:34px; height:34px; border-radius:10px; background:var(--sage); color:#fff; display:flex; align-items:center; justify-content:center; }
-    .brand span { font-size:17px; font-weight:600; color:var(--sage-dark); }
-    h1 { font-size:26px; margin-bottom:8px; }
-    .lead { font-size:15px; color:var(--muted); margin-bottom:8px; }
-    h2 { font-size:16px; margin:26px 0 8px; color:var(--sage-dark); }
-    p, li { font-size:15px; margin-bottom:8px; }
-    ol, ul { padding-left:22px; }
-    li { margin-bottom:6px; }
-    strong { color:var(--text); }
-    a { color:var(--sage-dark); }
-    .note { background:var(--danger-soft); border:.5px solid #e7c6bf; border-radius:12px; padding:13px 15px; font-size:14px; color:#7a3c33; margin:14px 0; }
-    .crisis { background:var(--mint); border:.5px solid var(--mint-b); border-radius:12px; padding:13px 15px; font-size:14px; color:var(--sage-dark); margin:14px 0; }
-    footer { margin-top:34px; padding-top:16px; border-top:.5px solid var(--border); font-size:13px; color:var(--muted); }
-  </style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How Unwind works</title>
+  <link rel="stylesheet" href="page.css">
 </head>
-<body>
-  <div class="wrap">
-    <div class="brand">
-      <div class="logo"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21c.5-4.5 2.5-8 7-10"/><path d="M9 18c6.2 0 10.5-3 11-11 0-1-.5-2-2-2-8 0-13 3-13 9 0 2 1 4 4 4z"/></svg></div>
-      <span>Unwind</span>
-    </div>
+<body><main>
+  <h1>How Unwind works</h1>
+  <p>Write or say what's on your mind. Unwind listens first, then thinks it through with you if you want that.</p>
+  <p class="key"><strong>If you might hurt yourself, or you aren't safe,</strong> please contact your local emergency number or a helpline now. <strong>Get help</strong> at the top of every screen lists numbers for your country, and <a href="https://findahelpline.com" target="_blank" rel="noopener noreferrer">findahelpline.com</a> covers the rest of the world. Unwind is not therapy, can't diagnose anything, and can't contact anyone for you.</p>
 
-    <h1>How to use Unwind</h1>
-    <p class="lead">A private space to think out loud — like a journal that listens back. Everything stays on your device.</p>
+  <h2>Choosing what answers you</h2>
+  <ul>
+    <li><strong>Your own key</strong> from OpenAI, Anthropic or Google. The best replies. You pay the provider directly, and your messages go to them.</li>
+    <li><strong>Chrome's on-device AI.</strong> Free, and nothing you write leaves your computer. Replies are simpler, and it needs a capable computer. If your key stops working, Unwind uses this when it's available and tells you.</li>
+  </ul>
 
-    <div class="note"><strong>Not therapy, and not for emergencies.</strong> Unwind is a wellness and self-reflection companion — not a medical device, not a diagnostic or treatment tool, and not a substitute for professional care. It can't diagnose or treat anything and can't replace a licensed clinician. If you're in danger right now, call your local emergency number. For ongoing concerns, please reach out to a qualified professional in your area.</div>
+  <h2>Making it yours</h2>
+  <ul>
+    <li><strong>The menu under the message box</strong> sets how Unwind responds in this conversation: read the moment, just listen, help you think, or give ideas. Your usual choice is in About you.</li>
+    <li><strong>This helped</strong> and <strong>Not quite</strong> under a reply shape the next ones.</li>
+    <li><strong>About you</strong> holds everything Unwind knows about you. Edit it, delete it, or turn remembering off. It also shows the exact text that goes along with your messages.</li>
+    <li><strong>Check in</strong> records how you feel. After enough check-ins it points out patterns.</li>
+  </ul>
 
-    <h2>1. Open it</h2>
-    <p>Click the Unwind icon in the toolbar to open the side panel in the current tab. Use the expand icon (top right) to move the conversation into a full window, and collapse to go back.</p>
+  <h2>Privacy</h2>
+  <ul>
+    <li>Set a <strong>passcode</strong> in Settings if anyone else uses this browser. It can't be recovered if you forget it.</li>
+    <li>Everything lives in this browser profile. Removing the extension deletes it. <strong>Export</strong> a copy first if you want to keep it; the file is not encrypted.</li>
+  </ul>
 
-    <h2>2. Choose how it thinks (once)</h2>
-    <p>Open <strong>Settings &amp; keys</strong> and pick one:</p>
-    <ul>
-      <li><strong>Bring your own AI key</strong> — paste an OpenAI, Anthropic, or Google key for the richest replies. Pick the provider with the radio button; the best model is selected for you.</li>
-      <li><strong>Chrome's built-in AI (Gemini Nano)</strong> — fully private, no key, no setup. It's used automatically when no key is set or a request fails.</li>
-    </ul>
-
-    <h2>3. Talk</h2>
-    <ul>
-      <li>Type in the box and press Enter to send. Each reply shows which engine answered.</li>
-      <li>Tap the <strong>microphone</strong> to speak instead — voice is transcribed on your device.</li>
-      <li>Start a <strong>New conversation</strong> any time; rename, clear, or delete one from the ⋯ menu; edit or delete individual messages on hover.</li>
-    </ul>
-
-    <h2>4. Memory &amp; mood</h2>
-    <ul>
-      <li><strong>Memory</strong> — set your name, the tone you like, what you're working on, and what to avoid. Unwind also remembers recurring themes so it feels continuous. Everything is editable or deletable, and you can turn memory off.</li>
-      <li><strong>Mood check-in</strong> — note how you feel; a gentle weekly view is just for you.</li>
-    </ul>
-
-    <h2>5. Your data</h2>
-    <p>In <strong>Settings → Your data</strong> you can export everything (keys excluded), trim old conversations, or delete everything — conversations, memory, mood logs, and keys — in one tap.</p>
-
-    <div class="crisis">If you're struggling, you don't have to be alone. If you'd like to talk to someone, you can reach a free, confidential helpline in your country any time at <a href="https://findahelpline.com" target="_blank" rel="noopener">findahelpline.com</a> — trained people are there to listen, wherever you are.</div>
-
-    <footer>See the <a href="privacy.html">Privacy policy</a> for how your data is handled.</footer>
-  </div>
-</body>
+  <h2>If something isn't working</h2>
+  <ul>
+    <li><strong>No replies:</strong> check Settings, under What answers you. The message in the conversation says what went wrong.</li>
+    <li><strong>Microphone:</strong> the first time, Chrome asks in a separate tab. Allow it there, then come back.</li>
+  </ul>
+  <p class="muted"><a href="privacy.html">Privacy policy</a></p>
+</main></body>
 </html>

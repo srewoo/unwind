@@ -1,4 +1,4 @@
-// Least-privilege host permissions (PRD §6.5, §7.3). Provider API origins are
+// Least-privilege host permissions. Provider API origins are
 // declared as OPTIONAL in the manifest and requested only when the user adds a
 // key for that provider — and revoked when the key is removed. So the extension
 // only ever holds network access to providers the user actually enabled.

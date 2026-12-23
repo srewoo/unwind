@@ -1,0 +1,6 @@
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Minified third-party code trips the generic key rule"
+paths = ["^vendor/"]

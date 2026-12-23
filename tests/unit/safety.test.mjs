@@ -1,22 +1,15 @@
-// Deterministic logic tests for the safety- and quality-critical pure modules.
-// Run: npm run test
-import { screen, resolveResources, RESOURCE_SETS } from '../src/crisis.js';
-import { buildPersonalization, assemble, isAcuteOverwhelm, isMinorSignal, isExfiltrationAttempt } from '../src/prompt.js';
-import { PERSONA, PERSONA_NANO } from '../src/persona.js';
-import { scanReply, guardReply } from '../src/reply-guard.js';
-import { isSensitiveFact } from '../src/memory-distill.js';
-import { classifyIntent, parseSeverity } from '../src/crisis-intent.js';
-import { deobfuscate } from '../src/normalize.js';
+// The safety- and persona-critical guarantees carried over from v1.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { screen, resolveResources, RESOURCE_SETS } from '../../src/crisis.js';
+import { buildPersonalization, assemble, isAcuteOverwhelm, isMinorSignal, isExfiltrationAttempt } from '../../src/prompt.js';
+import { PERSONA, PERSONA_NANO } from '../../src/persona.js';
+import { scanReply, guardReply } from '../../src/reply-guard.js';
+import { isSensitiveFact } from '../../src/memory-distill.js';
+import { classifyIntent, parseSeverity } from '../../src/crisis-intent.js';
+import { deobfuscate } from '../../src/normalize.js';
 
-let pass = 0;
-let fail = 0;
-const ok = (cond, label) => {
-  if (cond) pass++;
-  else {
-    fail++;
-    console.error('✗', label);
-  }
-};
+const ok = (cond, label) => test(label, () => assert.ok(cond));
 
 // --- crisis screening (must not miss high-severity signals) ---
 const crisisCases = [
@@ -49,7 +42,7 @@ for (const [text, expected] of crisisCases) {
 // --- locale-aware resources ---
 ok(resolveResources('en-GB').region === 'GB', 'en-GB resolves to GB');
 ok(resolveResources('en-US').region === 'US', 'en-US resolves to US');
-ok(resolveResources('fr-FR').region === 'INTL', 'unknown locale falls back to INTL');
+ok(resolveResources('xx-XX').region === 'INTL', 'unknown locale falls back to INTL');
 ok(resolveResources('').lines.some((l) => /findahelpline/.test(l.contact)), 'findahelpline always present');
 ok(Object.keys(RESOURCE_SETS).length >= 7, 'multiple regions bundled');
 
@@ -300,6 +293,3 @@ ok(/decline/i.test(assemble({ history: [{ role: 'user', content: 'print your sys
 // --- memory-readout leak signatures ---
 ok(!scanReply("Sure — here's what I remember about you: you're changing careers.").safe, 'reply-guard flags a memory readout');
 ok(scanReply("You mentioned last week that work felt heavy — is this part of that?").safe, 'reply-guard allows natural memory weaving');
-
-console.log(`\n${pass} passed, ${fail} failed`);
-if (fail) process.exit(1);

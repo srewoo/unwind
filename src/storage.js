@@ -1,132 +1,152 @@
-// chrome.storage.local layer for settings, keys, profile, mood log (PRD §7.1).
-// Keys live here ENCRYPTED at rest (§7.3) and are only ever sent to the provider
-// the user selected (FR-2.4). They are never logged or exposed in the UI (masked).
+// Settings, profile, check-ins and reply feedback, in chrome.storage.local.
+// Everything personal, and the API keys, is sealed by the vault.
 
-import { encryptSecret, decryptSecret } from './crypto.js';
+import * as vault from './vault.js';
+import * as db from './db.js';
 
-const DEFAULTS = {
-  onboarded: false,
-  settings: {
-    activeProvider: null, // 'openai' | 'anthropic' | 'gemini' | null (=> Nano)
-    keys: {},             // { openai, anthropic, gemini } — stored encrypted
-    models: {},           // { openai, anthropic, gemini }
-    nanoEnabled: true,
-    sttEnabled: true,     // on-device voice input (Whisper)
-  },
-  profile: {
-    name: '',
-    tone: 'Gentle & warm',
-    focus: [],
-    avoid: [],
-  },
-  memoryEnabled: true,
-  sttHintShown: false, // one-time first-tap voice hint
-  moods: [],           // [{ id, at, mood, factors, note }] newest-first
-  activeConvId: null,  // last active conversation (shared across surfaces, FR-3.6)
-  scroll: {},          // { [convId]: scrollTop } — preserved across surfaces
+/** @typedef {{ name: string, tone: string, support: string, about: string, focus: string[], avoid: string[] }} Profile */
+/** @typedef {{ id: string, at: string, mood: string, factors: string[], note: string }} Mood */
+/** @typedef {{ at: string, kind: string }} Feedback */
+/** @typedef {{ id: string, label: string, effort?: boolean }} Model */
+/**
+ * @typedef {object} Settings
+ * @property {string|null} activeProvider  openai | anthropic | gemini | null (on-device)
+ * @property {Record<string, string>} keys       plaintext in memory only
+ * @property {Record<string, string>} models     chosen model per provider
+ * @property {Record<string, Model[]>} available models each key can use
+ * @property {boolean} sttEnabled
+ * @property {string} region     '' = detect
+ * @property {number} autoLock   minutes; 0 = only when the browser closes
+ */
+
+const DEFAULT_SETTINGS = {
+  activeProvider: null, keys: {}, models: {}, available: {},
+  sttEnabled: true, region: '', autoLock: 15,
 };
+/** @type {Profile} */
+export const DEFAULT_PROFILE = { name: '', tone: 'Gentle & warm', support: 'auto', about: '', focus: [], avoid: [] };
 
-async function decryptKeys(keys = {}) {
-  const out = {};
-  for (const [p, v] of Object.entries(keys)) out[p] = await decryptSecret(v);
-  return out;
+const SEALED = ['profile', 'moods', 'feedback'];
+const PLAIN = ['onboarded', 'settings', 'memoryEnabled', 'sttHintShown', 'activeConvId', 'schema'];
+const SCHEMA = 2;
+
+/** Stored values are untyped until read through getAll(). */
+/** @param {string|string[]} keys @returns {Promise<Record<string, any>>} */
+const read = (keys) => chrome.storage.local.get(keys);
+const local = () => chrome.storage.local;
+
+/** Auto-lock is needed before the vault opens, so it is readable while locked. */
+export async function autoLockMinutes() {
+  const { settings } = await read('settings');
+  return settings?.autoLock ?? DEFAULT_SETTINGS.autoLock;
 }
-async function encryptKeys(keys = {}) {
-  const out = {};
-  for (const [p, v] of Object.entries(keys)) out[p] = typeof v === 'string' ? await encryptSecret(v) : v;
-  return out;
+/** Helplines must be reachable from the lock screen. */
+export async function regionSetting() {
+  const { settings } = await read('settings');
+  return settings?.region || '';
 }
 
 export async function getAll() {
-  const stored = await chrome.storage.local.get(Object.keys(DEFAULTS));
-  const settings = { ...DEFAULTS.settings, ...(stored.settings || {}) };
-  settings.keys = await decryptKeys(settings.keys); // plaintext only in memory
+  const raw = await read([...PLAIN, ...SEALED]);
+  const [profile, moods, feedback] = await Promise.all(SEALED.map((k) => vault.unseal(raw[k])));
+  const { keysSealed, ...rest } = raw.settings || {};
+  /** @type {Settings} */
+  const settings = { ...DEFAULT_SETTINGS, ...rest };
+  settings.keys = keysSealed ? await vault.unseal(keysSealed) : await legacyKeys(rest.keys);
   return {
-    ...DEFAULTS,
-    ...stored,
+    onboarded: !!raw.onboarded,
+    memoryEnabled: raw.memoryEnabled !== false,
+    sttHintShown: !!raw.sttHintShown,
+    activeConvId: raw.activeConvId || null,
     settings,
-    profile: { ...DEFAULTS.profile, ...(stored.profile || {}) },
+    profile: /** @type {Profile} */ ({ ...DEFAULT_PROFILE, ...(profile || {}) }),
+    moods: /** @type {Mood[]} */ (moods || []),
+    feedback: /** @type {Feedback[]} */ (feedback || []),
   };
 }
 
-// Every settings write goes through here so keys are always encrypted at rest.
-async function persistSettings(next) {
-  const toStore = { ...next, keys: await encryptKeys(next.keys) };
-  await chrome.storage.local.set({ settings: toStore });
-  return next;
+async function legacyKeys(keys = {}) {
+  const out = {};
+  for (const [p, v] of Object.entries(keys)) {
+    const plain = await vault.decryptLegacySecret(v);
+    if (plain) out[p] = plain;
+  }
+  return out;
 }
 
-export async function get(key) {
-  const all = await getAll();
-  return all[key];
-}
-
+/** @param {Record<string, unknown>} patch */
 export async function set(patch) {
-  await chrome.storage.local.set(patch);
+  const out = {};
+  for (const [k, v] of Object.entries(patch)) out[k] = SEALED.includes(k) ? await vault.seal(v) : v;
+  await local().set(out);
 }
 
+/** @param {Partial<Settings>} patch */
 export async function updateSettings(patch) {
-  const settings = await get('settings');
-  return persistSettings({ ...settings, ...patch });
+  const { keys, ...rest } = { ...(await getAll()).settings, ...patch };
+  await local().set({ settings: { ...rest, keysSealed: await vault.seal(keys) } });
 }
 
-export async function setKey(provider, key, model) {
-  const settings = await get('settings');
-  const keys = { ...settings.keys, [provider]: key };
-  const models = { ...settings.models };
-  if (model) models[provider] = model;
-  return persistSettings({ ...settings, keys, models, activeProvider: provider });
-}
-
-export async function removeKey(provider) {
-  const settings = await get('settings');
-  const keys = { ...settings.keys };
-  const models = { ...settings.models };
-  delete keys[provider];
-  delete models[provider];
-  return persistSettings({
-    ...settings,
-    keys,
-    models,
-    activeProvider: settings.activeProvider === provider ? null : settings.activeProvider,
+export async function setKey(provider, key, model, available) {
+  const { settings } = await getAll();
+  await updateSettings({
+    activeProvider: provider,
+    keys: { ...settings.keys, [provider]: key },
+    models: { ...settings.models, [provider]: model },
+    available: { ...settings.available, [provider]: available },
   });
 }
 
-// Active conversation + scroll position, shared across surfaces (FR-3.6).
-export async function setActive(convId) {
-  await set({ activeConvId: convId });
-}
-export async function setScroll(convId, top) {
-  if (!convId) return;
-  const scroll = (await get('scroll')) || {};
-  scroll[convId] = top;
-  await set({ scroll });
+export async function removeKey(provider) {
+  const { settings } = await getAll();
+  const without = (o) => Object.fromEntries(Object.entries(o).filter(([k]) => k !== provider));
+  const keys = without(settings.keys);
+  await updateSettings({
+    keys,
+    models: without(settings.models),
+    available: without(settings.available),
+    activeProvider: settings.activeProvider === provider ? Object.keys(keys)[0] || null : settings.activeProvider,
+  });
 }
 
 export async function addMood(entry) {
-  const moods = (await get('moods')) || [];
+  const { moods } = await getAll();
   const record = { id: crypto.randomUUID(), at: new Date().toISOString(), ...entry };
-  const next = [record, ...moods].slice(0, 365);
-  await set({ moods: next });
+  await set({ moods: [record, ...moods].slice(0, 730) });
   return record;
 }
+export async function deleteMood(id) {
+  const { moods } = await getAll();
+  await set({ moods: moods.filter((m) => m.id !== id) });
+}
 
-// One-tap full deletion of all local data + keys (FR-2.5, PR-4).
+export async function addFeedback(kind) {
+  const { feedback } = await getAll();
+  await set({ feedback: [{ at: new Date().toISOString(), kind }, ...feedback].slice(0, 40) });
+}
+
+/** Bring v1 data (plaintext chats, legacy-encrypted keys) under the vault. */
+export async function migrate() {
+  const raw = await read(['schema', ...SEALED]);
+  if ((raw.schema || 0) >= SCHEMA) return;
+  await db.sealPlaintext();
+  for (const k of SEALED) if (raw[k] && !vault.isSealed(raw[k])) await set({ [k]: raw[k] });
+  await updateSettings({}); // reseals the API keys under the new data key
+  await local().remove('scroll');
+  await local().set({ schema: SCHEMA });
+  await vault.dropLegacyKey(); // last: everything above can be retried without loss
+}
+
+/** Delete everything: data, keys, provider access and the cached voice model. */
 export async function wipeAll() {
-  await chrome.storage.local.clear();
+  await db.wipeAll();
+  await vault.destroy();
+  await local().clear();
+  if (typeof caches !== 'undefined') await Promise.all((await caches.keys()).map((k) => caches.delete(k)));
 }
 
-export function onChange(cb) {
-  const handler = (changes, area) => {
-    if (area === 'local') cb(changes);
-  };
-  chrome.storage.onChanged.addListener(handler);
-  return () => chrome.storage.onChanged.removeListener(handler);
-}
-
-// Masked display of a key (FR-2.4) — never shows the middle.
+/** "sk-••••1234" */
 export function maskKey(key) {
   if (!key) return '';
-  if (key.length <= 8) return '•'.repeat(key.length);
-  return key.slice(0, 3) + '•'.repeat(16) + key.slice(-4);
+  return key.length <= 12 ? '••••' : `${key.slice(0, 3)}••••${key.slice(-4)}`;
 }
