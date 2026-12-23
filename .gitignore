@@ -6,3 +6,6 @@ evals/results/
 chrome-store/
 test-results/
 playwright-report/
+.env
+.env.*
+brag-output/

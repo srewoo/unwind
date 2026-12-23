@@ -21,7 +21,7 @@ npm run build        dist/unwind-<version>.zip for the Web Store
 npm run eval         scores real replies with a judge model; costs money, needs a key
 ```
 
-`eval` reads `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`. `EVAL_PROVIDER`, `EVAL_MODEL` and `EVAL_JUDGE_MODEL` override the defaults. **Run it before releasing any change to `persona.js` or `prompt.js`**: the other suites cannot tell whether replies are good.
+`eval` reads a git-ignored `.env` file or the environment: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` or `GEMINI_API_KEY`. `EVAL_PROVIDER`, `EVAL_MODEL` and `EVAL_JUDGE_MODEL` override the defaults. **Run it before releasing any change to `persona.js` or `prompt.js`**: the other suites cannot tell whether replies are good.
 
 ## How a message is handled (`src/ui/turn.js`)
 
