@@ -1,9 +1,0 @@
-
-> unwind-extension@1.0 eval
-> node scripts/eval.mjs
-
-
-No API key found. Set one of: ANTHROPIC_API_KEY | OPENAI_API_KEY | GEMINI_API_KEY
-e.g.  ANTHROPIC_API_KEY=sk-... npm run eval
-Or run  npm run eval -- --self-check  to validate the harness offline.
-

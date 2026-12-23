@@ -1,4 +1,4 @@
-// Input de-obfuscation for the deterministic safety layers (PRD §8).
+// Input de-obfuscation for the deterministic safety layers.
 //
 // Regex screens are trivially defeated by cosmetic obfuscation: unicode
 // look-alikes ("ѕuіcіde" in Cyrillic/Greek), zero-width joiners, leetspeak
@@ -45,7 +45,7 @@ function mapChars(s, table) {
 // "s u i c i d e" → "suicide", "k.i.l.l" → "kill". Requires single-letter
 // segments so it never merges ordinary multi-letter words.
 function collapseSpacedLetters(s) {
-  return s.replace(/\b([a-z](?:[\s._*\-]+[a-z]){2,})\b/gi, (m) => m.replace(/[\s._*\-]+/g, ''));
+  return s.replace(/\b([a-z](?:[\s._*-]+[a-z]){2,})\b/gi, (m) => m.replace(/[\s._*-]+/g, ''));
 }
 
 /**

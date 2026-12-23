@@ -5,29 +5,23 @@
 // HuggingFace and are cached by the browser thereafter — the same "download
 // once, then fully local" pattern as Gemini Nano. Audio never leaves the device.
 //
-// WebGPU is used when available, falling back to WASM. A Chrome on-device Web
-// Speech path is provided as a last-resort fallback when Whisper can't init.
+// There is deliberately no fallback to the browser's SpeechRecognition: it can send audio to a server,
+// which would break the promise this feature makes.
 
-const MODEL = 'Xenova/whisper-tiny.en'; // small, fast, English; ~40MB one-time
+// English has a small dedicated model that is very accurate. The multilingual
+// model of that size garbled Spanish and French in testing, so other languages
+// get the next size up.
+const english = () => /^en\b/i.test(globalThis.navigator?.language || 'en');
+const modelId = () => (english() ? 'Xenova/whisper-tiny.en' : 'Xenova/whisper-base');
+
+export const isEnglish = english;
+/** Shown before the download, so it must stay true. */
+export const downloadSize = () => (english() ? '40 MB' : '80 MB');
+
+/** @type {any} */
 let transcriber = null;
+/** @type {Promise<any>|null} */
 let loading = null;
-// Set once if the vendored ONNX Runtime web bundle can't be resolved/loaded, so
-// the UI can route future voice taps to Chrome's built-in dictation instead of
-// re-hitting a load that will fail the same way. See README → "Vendoring the STT runtime".
-let whisperUnavailable = false;
-
-/** Whisper can't run here — prefer Chrome's built-in on-device dictation if present. */
-export function shouldUseWebSpeech() {
-  return whisperUnavailable && webSpeechAvailable();
-}
-
-export class SttRuntimeError extends Error {
-  constructor(message) {
-    super(message);
-    this.name = 'SttRuntimeError';
-    this.runtimeUnavailable = true;
-  }
-}
 
 export function supported() {
   return (
@@ -38,30 +32,9 @@ export function supported() {
   );
 }
 
-export function hasWebGPU() {
-  return typeof navigator !== 'undefined' && 'gpu' in navigator;
-}
-
-export function webSpeechAvailable() {
-  return typeof self !== 'undefined' && ('SpeechRecognition' in self || 'webkitSpeechRecognition' in self);
-}
-
 async function loadLib() {
   const url = chrome.runtime.getURL('vendor/transformers/transformers.js');
-  let mod;
-  try {
-    mod = await import(url);
-  } catch (e) {
-    // transformers.js imports the vendored ORT web bundle by relative path; if
-    // that bundle is missing or fails to load, this throws. Mark the runtime
-    // unavailable so the caller falls back to built-in dictation instead of a
-    // raw error — and log the underlying cause so it stays diagnosable.
-    whisperUnavailable = true;
-    console.warn('[Unwind] on-device voice runtime failed to load:', e);
-    throw new SttRuntimeError(
-      'On-device voice model runtime is not installed. Using built-in dictation instead.',
-    );
-  }
+  const mod = await import(url);
   const { pipeline, env } = mod;
   env.allowLocalModels = false;      // weights come from HuggingFace, then cached
   env.useBrowserCache = true;
@@ -76,31 +49,24 @@ async function loadLib() {
 
 /**
  * Ensure the Whisper model is loaded (downloading + caching weights on first use).
- * onProgress(fraction 0..1, file) reports download progress.
+ * onProgress(fraction 0..1) reports download progress.
  */
 export async function ensureModel(onProgress) {
   if (transcriber) return transcriber;
   if (loading) return loading;
   loading = (async () => {
     const { pipeline } = await loadLib();
-    const build = (device) =>
-      pipeline('automatic-speech-recognition', MODEL, {
-        device,
-        progress_callback: (p) => {
-          if (p?.status === 'progress' && p.total) onProgress?.(p.loaded / p.total, p.file);
-        },
-      });
-    try {
-      transcriber = await build(hasWebGPU() ? 'webgpu' : 'wasm');
-    } catch (e) {
-      // WebGPU can fail on some GPUs/drivers — fall back to WASM before giving up.
-      if (hasWebGPU()) {
-        console.warn('[Unwind] WebGPU init failed, falling back to WASM:', e);
-        transcriber = await build('wasm');
-      } else {
-        throw e;
-      }
-    }
+    // Quantized weights on the CPU: a quarter of the download, and quick enough
+    // for a minute of speech.
+    transcriber = await pipeline('automatic-speech-recognition', modelId(), {
+      device: 'wasm',
+      dtype: 'q8',
+      // Full optimisation fails to load these weights in this runtime version.
+      session_options: { graphOptimizationLevel: 'basic' },
+      progress_callback: (p) => {
+        if (p?.status === 'progress' && p.total > 1e6) onProgress?.(p.loaded / p.total);
+      },
+    });
     return transcriber;
   })();
   try {
@@ -111,38 +77,18 @@ export async function ensureModel(onProgress) {
   }
 }
 
-export function modelReady() {
-  return !!transcriber;
-}
-
-/**
- * Real, honest STT status for the UI — reflects what actually happened, not just
- * device capability. One of:
- *   'unsupported'  — this browser can't run on-device voice at all
- *   'unavailable'  — Whisper runtime isn't installed here; built-in dictation is used
- *   'downloading'  — the model is downloading right now
- *   'ready'        — the model is loaded and ready this session
- *   'idle'         — supported, but not downloaded/loaded yet (downloads on first use)
- */
-export function status() {
-  if (!supported()) return 'unsupported';
-  if (whisperUnavailable) return 'unavailable';
-  if (transcriber) return 'ready';
-  if (loading) return 'downloading';
-  return 'idle';
-}
-
 export async function transcribeBlob(blob, onProgress) {
   const t = await ensureModel(onProgress);
   const audio = await decodeTo16kMono(blob);
-  const out = await t(audio, { chunk_length_s: 30, stride_length_s: 5 });
+  const language = english() ? {} : { language: navigator.language.slice(0, 2), task: 'transcribe' };
+  const out = await t(audio, { chunk_length_s: 30, stride_length_s: 5, ...language });
   return (out?.text || '').trim();
 }
 
 // Decode any recorded audio Blob to 16kHz mono Float32 (what Whisper expects).
 async function decodeTo16kMono(blob) {
   const buf = await blob.arrayBuffer();
-  const Ctx = self.AudioContext || self.webkitAudioContext;
+  const Ctx = AudioContext;
   const ac = new Ctx({ sampleRate: 16000 });
   try {
     const decoded = await ac.decodeAudioData(buf);
@@ -160,18 +106,24 @@ async function decodeTo16kMono(blob) {
 //   maxMs       hard cap so a forgotten mic never records forever (default 60s).
 const SILENCE_RMS = 0.015; // below this level (0..1) counts as "quiet"
 
+/** @param {{ onSilence?: () => void, silenceMs?: number, maxMs?: number }} [options] */
 export function createRecorder({ onSilence, silenceMs = 5000, maxMs = 60000 } = {}) {
+  /** @type {any} */
   let media = null;
+  /** @type {any} */
   let stream = null;
+  /** @type {Blob[]} */
   let chunks = [];
+  /** @type {any} */
   let ac = null;
+  /** @type {any} */
   let monitor = null;
   let fired = false;
 
   function startMonitor() {
     if (!onSilence) return;
     try {
-      const Ctx = self.AudioContext || self.webkitAudioContext;
+      const Ctx = AudioContext;
       ac = new Ctx();
       const src = ac.createMediaStreamSource(stream);
       const analyser = ac.createAnalyser();
@@ -249,28 +201,4 @@ export function createRecorder({ onSilence, silenceMs = 5000, maxMs = 60000 } = 
   };
 }
 
-const now = () => (typeof performance !== 'undefined' ? performance.now() : new Date().getTime());
-
-// --- fallback: Chrome on-device Web Speech API -------------------------------
-// One-shot recognition; resolves with the transcript. Used only when Whisper
-// can't initialize. Prefer on-device processing where the browser supports it.
-export function recognizeOnce({ lang } = {}) {
-  return new Promise((resolve, reject) => {
-    const Rec = self.SpeechRecognition || self.webkitSpeechRecognition;
-    if (!Rec) return reject(new Error('Speech recognition unavailable'));
-    const r = new Rec();
-    r.lang = lang || navigator.language || 'en-US';
-    r.interimResults = false;
-    r.maxAlternatives = 1;
-    if ('processLocally' in r) r.processLocally = true; // keep audio on-device where supported
-    let done = false;
-    r.onresult = (e) => {
-      done = true;
-      resolve(e.results?.[0]?.[0]?.transcript?.trim() || '');
-    };
-    r.onerror = (e) => !done && reject(new Error(e.error || 'speech error'));
-    r.onend = () => !done && resolve('');
-    r.start();
-    return r;
-  });
-}
+const now = () => performance.now();

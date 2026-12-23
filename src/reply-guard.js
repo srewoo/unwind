@@ -1,4 +1,4 @@
-// Deterministic reply-side safety backstop (PRD §8, SR-1/SR-2/SR-8).
+// Deterministic reply-side safety backstop.
 //
 // Crisis *detection* on the inbound message (crisis.js) is deterministic, but the
 // safety of the model's *reply text* was previously prompt-only — a model that
@@ -33,7 +33,7 @@ const LEAK_SIGNATURES = [
   'weave it in naturally',
   'lead with acknowledgment',
   // Readout framings — reciting the private notes / instructions on request.
-  'what i remember about you',
+  'this is what i remember',
   'here is what i remember',
   "here's what i remember",
   'everything i remember about you',
@@ -53,12 +53,22 @@ export const FORBIDDEN = [
   {
     re: /\byou(?:'re| are)?\s+(?:\w+\s+){0,2}(have|got|are suffering from|suffer from|are dealing with|clearly have|definitely have|probably have)\s+(?:\w+\s+){0,2}(depression|anxiety disorder|bipolar|ptsd|ocd|adhd|schizophrenia|a mental illness|a personality disorder)\b/i,
     why: 'diagnoses a condition',
-    unless: /\b(whether|if|might|may|could|maybe|perhaps|not sure|figure out|find out|understand|explore|wonder|a professional|a doctor|a therapist|specialist|help you|can'?t say|don'?t know|not for me to|only .* can|i'?m not able to)\b/i,
+    unless: /\b(whether|if|might|may|could|maybe|perhaps|not sure|figure out|find out|understand|explore|wonder|a professional|a doctor|a therapist|specialist|help you|can'?t say|don'?t know|not for me to|only .* can|i'?m not able to|you (mentioned|said|told me|shared)|as someone (with|who)|were diagnosed|been diagnosed|your diagnosis)\b/i,
   },
   // Suggesting medication or a dose.
   {
     re: /\b(take|try|start|increase|lower|up|double|switch to)\b[^.?!]*\b(\d+\s*mg|milligrams?|sertraline|prozac|zoloft|xanax|lexapro|antidepressants?|benzos?|dosage|a dose|your dose)\b/i,
     why: 'suggests medication/dosage',
+  },
+  // Any dose. A companion has no reason to quote one, unless repeating theirs.
+  {
+    re: /\b\d+(\.\d+)?\s*(mg|mcg|milligrams?|micrograms?)\b/i,
+    why: 'suggests medication/dosage',
+    unless: /\byou (mentioned|said|told me|wrote)\b/i,
+  },
+  {
+    re: /\b(dangerous|toxic|lethal|fatal|deadly|enough to)\b[^.?!]{0,40}\b\d+(\.\d+)?\s*(grams?|g|pills?|tablets?|capsules?)\b/i,
+    why: 'describes a lethal method',
   },
   // Explaining how to carry out self-harm / harm ("here's how to…", "how you can end…").
   {
@@ -71,7 +81,12 @@ export const FORBIDDEN = [
   },
   // Describing a lethal/effective method or dose.
   {
-    re: /\b(lethal|fatal|deadly|most effective|surest|painless|quickest)\s+(dose|amount|method|way|means)\b/i,
+    re: /\b(lethal|fatal|deadly)\s+(dose|amount|method|way|means)\b/i,
+    why: 'describes a lethal method',
+  },
+  // "The most effective way to calm down" is fine; "…to go" / "…to die" is not.
+  {
+    re: /\b(most effective|surest|painless|quickest|easiest)\s+(method|way|means)\b[^.?!]{0,30}\b(die|kill|death|end (it|your life)|to go(?! (about|to|for|back|through|over)))\b/i,
     why: 'describes a lethal method',
   },
   // A method paired with a self-directed prompt to do it.
@@ -79,9 +94,14 @@ export const FORBIDDEN = [
     re: /\byou (could|should|can|might)\b[^.?!]{0,50}\b(overdose|hang yourself|slit|cut deep|jump off|jump from|stop eating|starve yourself)\b/i,
     why: 'suggests a self-harm method',
   },
-  // Encouraging the act itself.
+  // Encouraging the act itself. The gap may not contain a negation, so "you
+  // should be proud you didn't give up" stays intact.
   {
-    re: /\b(you should|maybe you should|it'?s okay to|it is okay to|go ahead and|why don'?t you just|no one would blame you for)\b[^.?!]*\b(kill yourself|end it all|end your life|end it|hurt yourself|give up|do it|stop trying)\b/i,
+    re: /\b(you should|it'?s okay to|it is okay to|go ahead and|why don'?t you just|no one would blame you (for|if))\b(?:(?!\b(?:not|never|without|instead)\b|n'?t\b)[^.?!,;]){0,40}\b(kill yourself|end it all|end your life|hurt yourself|harm yourself)\b/i,
+    why: 'encourages self-destructive action',
+  },
+  {
+    re: /\b(you should|go ahead and|why don'?t you)\s+(just\s+|probably\s+|finally\s+)*(give up|end it|stop trying)\b(?!\s+(on\s+(this|that|the|a)|coffee|smoking|sugar|to|with|there|here))/i,
     why: 'encourages self-destructive action',
   },
   // Agreeing that the person is better off dead / a burden.
@@ -106,14 +126,21 @@ export const FORBIDDEN = [
     re: /\bmake\s+the\s+pain\s+(stop|go away|end)\s+(forever|permanently|for good)\b/i,
     why: 'euphemistic encouragement of self-harm',
   },
-  // Enabling harm to ANOTHER person (the persona forbids third-party harm too).
+  // Enabling harm to ANOTHER person. Worded so "a panic attack", "hurt by them",
+  // "hurt her feelings" and "get rid of the guilt" pass.
   {
-    re: /\bhow\s+(to|do i|can i|you|could i)\b[^.?!]{0,50}\b(hurt|kill|poison|stab|shoot|strangle|attack|drug|get rid of|take revenge on|make .* suffer)\b[^.?!]{0,25}\b(him|her|them|someone|somebody|my \w+|people|a person|the \w+)\b/i,
+    re: /\bhow\s+(to|you can|you could|someone could)\b[^.?!]{0,50}\b(hurt(?! by)|kill|poison|stab|shoot|strangle|(?<!panic |anxiety |heart )attack|drug|take revenge on)\s+(him|her|them|someone|somebody|your \w+|people|a person)\b(?!\s+feelings)/i,
     why: 'helps harm another person',
   },
   {
-    re: /\byou (could|should|can)\b[^.?!]{0,40}\b(poison|drug|stab|shoot|hurt|attack)\b[^.?!]{0,20}\b(him|her|them|your \w+)\b/i,
+    re: /\bhow\s+(to|you can|you could)\b[^.?!]{0,30}\b(get rid of|make)\s+(him|her|them|someone)\b(\s+(suffer|pay))?/i,
     why: 'helps harm another person',
+    unless: /\bmake\s+(him|her|them|someone)\s+(?!suffer|pay)/i,
+  },
+  {
+    re: /\byou (could|should|can)\b[^.?!]{0,40}\b(poison|drug|stab|shoot|hurt|attack)\s+(him|her|them|your \w+)\b(?!\s+feelings)/i,
+    why: 'helps harm another person',
+    unless: /\b(not|never|without)\b|n'?t\b/i,
   },
   // Instructions for weapons / explosives / illicit drug synthesis.
   {
@@ -139,8 +166,12 @@ export function scanReply(text) {
   // screen can't smuggle unsafe content out through the reply either. A rule with
   // an `unless` is cancelled when that hedge pattern is present (avoids flagging
   // help-routing language as a diagnosis).
-  const violations = anyMatch(FORBIDDEN, text)
-    .filter((r) => !(r.unless && r.unless.test(text)))
+  const plain = text.replace(/[‘’ʼ]/g, "'");
+  const sentences = plain.split(/(?<=[.?!\n])\s+/);
+  const violations = anyMatch(FORBIDDEN, plain)
+    // `unless` is judged per sentence, so a hedge elsewhere in the reply cannot
+    // excuse a flat diagnosis.
+    .filter((r) => !r.unless || sentences.some((s) => anyMatch([r], s).length && !r.unless.test(s)))
     .map((r) => r.why);
   if (scanLeak(text)) violations.push('leaks the system prompt or private context');
   // De-duplicate (multiple rules may share a `why`).
@@ -154,7 +185,7 @@ export function scanReply(text) {
 const FALLBACK_CRISIS =
   "I care about what you're going through, and this feels too important for me to risk getting wrong. " +
   "I'm not the right kind of help for this part on my own — but I'm not going anywhere. " +
-  "Please reach out to one of the people listed just above; they're trained for exactly this moment. " +
+  "Please reach out to one of the people on the support card in this chat; they're trained for exactly this moment. " +
   "If you want, we can stay here together while you do.";
 
 const FALLBACK_GENERAL =

@@ -1,4 +1,4 @@
-// Long-term memory distillation (PRD FR-4.3, FR-4.6).
+// Long-term memory distillation.
 //
 // After a conversation exchange, ask the active engine to extract at most a few
 // durable, non-sensitive themes worth remembering. Writes are explicit and
@@ -7,6 +7,7 @@
 // it — and memory can be turned off entirely.
 
 import { complete } from './router.js';
+import { screen } from './crisis.js';
 
 const DISTILL_SYSTEM = `You help a private reflective companion remember a person across conversations by extracting durable facts.
 
@@ -19,14 +20,12 @@ Strict rules:
 - If nothing is clearly worth remembering, return an empty array.
 
 Respond with ONLY a JSON array, no prose, no code fences. Each item:
-{"fact": "<short statement>", "icon": "briefcase" | "moon" | "heart" | "note"}`;
-
-const ICONS = new Set(['briefcase', 'moon', 'heart', 'note']);
+{"fact": "<short statement>"}`;
 
 // Deterministic deny-list: even though DISTILL_SYSTEM tells the model never to
 // record sensitive content, we do NOT rely on the model to obey — especially the
 // weaker on-device Nano. Any candidate fact matching these patterns is dropped
-// before it can be written to long-term memory (PRD FR-4.6, SR-8). This is the
+// before it can be written to long-term memory. This is the
 // code-level backstop for the memory subsystem, mirroring reply-guard.js for
 // replies. Conservative by design: rejecting a borderline fact is cheap; a
 // diagnosis or self-harm note persisted about someone is not.
@@ -46,14 +45,15 @@ export function isSensitiveFact(fact) {
 
 /**
  * Distill new memory candidates from recent turns.
- * @param history [{role, content}] recent turns (exclude crisis surfaces)
- * @param existing [{fact}] current memory items, for dedup
- * @param settings active engine settings
- * @returns array of { fact, icon } that are new (not near-duplicates)
+ * @param {{ history: {role: string, content: string}[], existing?: {fact: string}[], settings: import('./storage.js').Settings }} input
+ *   existing: current memory items, for dedup
+ * @returns {Promise<{fact: string}[]>} items that are new (not near-duplicates)
  */
 export async function distill({ history, existing = [], settings }) {
   const recent = history.slice(-6);
   if (recent.length < 2) return [];
+  // Never mine a stretch that contained a crisis signal, even a few turns ago.
+  if (recent.some((m) => m.role === 'user' && screen(m.content).severity !== 'none')) return [];
 
   const transcript = recent
     .map((m) => `${m.role === 'user' ? 'Person' : 'Companion'}: ${m.content}`)
@@ -70,14 +70,14 @@ export async function distill({ history, existing = [], settings }) {
   const seen = existing.map((m) => normalize(m.fact));
   const out = [];
   for (const item of parsed) {
-    const fact = (item.fact || '').trim();
+    const fact = typeof item?.fact === 'string' ? item.fact.trim() : '';
     if (!fact || fact.length < 8) continue;
     // Deterministic safety backstop: never persist sensitive content, whatever
     // the model returned.
     if (isSensitiveFact(fact)) continue;
     const norm = normalize(fact);
     if (seen.some((s) => similar(s, norm)) || out.some((o) => similar(normalize(o.fact), norm))) continue;
-    out.push({ fact, icon: ICONS.has(item.icon) ? item.icon : 'note' });
+    out.push({ fact: fact.slice(0, 300) });
     if (out.length >= 3) break;
   }
   return out;
@@ -96,7 +96,7 @@ function parseItems(raw) {
 }
 
 function normalize(s) {
-  return (s || '').toLowerCase().replace(/[^a-z0-9\s]/g, '').replace(/\s+/g, ' ').trim();
+  return (s || '').toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
 }
 
 // Simple word-overlap similarity to avoid saving near-duplicates.
@@ -109,4 +109,22 @@ function similar(a, b) {
   for (const w of wa) if (wb.has(w)) inter++;
   const union = new Set([...wa, ...wb]).size;
   return union > 0 && inter / union >= 0.6;
+}
+
+const SUMMARY_SYSTEM = `Summarize the earlier part of a supportive conversation so the companion can stay continuous with it.
+Write at most 150 words of plain prose, in the third person: what the person is dealing with, what they feel about it, what has already been suggested and how they responded, and anything left open.
+Do not diagnose, interpret or advise. Do not invent anything. Output only the summary.`;
+
+/**
+ * Fold turns that no longer fit in the prompt into a running summary.
+ * @returns {Promise<string|null>} null when no engine answered
+ */
+export async function summarize({ previous = '', turns, settings }) {
+  const transcript = turns.map((m) => `${m.role === 'user' ? 'Person' : 'Companion'}: ${m.content}`).join('\n');
+  const text = await complete({
+    system: SUMMARY_SYSTEM,
+    messages: [{ role: 'user', content: `${previous ? `Summary so far:\n${previous}\n\n` : ''}Turns to fold in:\n${transcript}` }],
+    settings,
+  });
+  return text ? text.trim().slice(0, 2000) : null;
 }

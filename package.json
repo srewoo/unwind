@@ -1,15 +1,30 @@
 {
   "name": "unwind-extension",
-  "version": "1.1",
+  "version": "2.0.0",
   "private": true,
   "type": "module",
-  "description": "Unwind — a private, no-backend, on-device reflective-support Chrome extension.",
+  "description": "Unwind: a private, no-backend reflective companion for Chrome.",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
-    "check": "node scripts/check.mjs",
-    "test": "node scripts/test.mjs",
+    "check": "node scripts/check.mjs && tsc -p jsconfig.json && eslint .",
+    "test": "node --test 'tests/unit/*.test.mjs'",
+    "test:safety": "node scripts/eval.mjs --self-check",
+    "test:e2e": "playwright test",
     "eval": "node scripts/eval.mjs",
     "build": "node scripts/build.mjs",
-    "verify": "npm run check && npm run test",
-    "clean": "rm -rf dist"
+    "verify": "npm run check && npm test && npm run test:safety && npm run test:e2e"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.66.1",
+    "@types/chrome": "^0.3.10",
+    "@types/node": "^26.6.12",
+    "eslint": "^10.17.0",
+    "fake-indexeddb": "^6.2.9",
+    "globals": "^17.15.1",
+    "typescript": "^7.1.2"
   }
 }

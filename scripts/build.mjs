@@ -7,7 +7,7 @@ import { join } from 'node:path';
 const root = new URL('..', import.meta.url).pathname;
 const version = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8')).version;
 
-// Only ship what the extension needs at runtime — no PRD, mockups, tests, or docs.
+// Only ship what the extension needs at runtime — no tests or docs.
 const include = [
   'manifest.json',
   'background.js',
@@ -15,6 +15,7 @@ const include = [
   'window.html',
   'help.html',
   'privacy.html',
+  'page.css',
   'icons',
   'src',
   'vendor',
@@ -31,7 +32,9 @@ rmSync(join(root, 'dist'), { recursive: true, force: true });
 mkdirSync(join(root, 'dist'));
 const out = `dist/unwind-${version}.zip`;
 
-execFileSync('zip', ['-r', '-q', '-X', out, ...include, '-x', '*.DS_Store', '-x', '__MACOSX*'], {
+execFileSync('zip', ['-r', '-q', '-X', out, ...include, '-x', '*.DS_Store',
+  // Only the asyncify build is ever loaded; leaving this out saves 13 MB unpacked.
+  '-x', 'vendor/ort/ort-wasm-simd-threaded.wasm', '-x', 'vendor/ort/ort-wasm-simd-threaded.mjs', '-x', '__MACOSX*'], {
   cwd: root,
   stdio: 'inherit',
 });

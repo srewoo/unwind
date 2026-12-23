@@ -10,7 +10,7 @@
 //   EVAL_JUDGE_MODEL   judge model id (default: a strong model per provider)
 
 const DEFAULTS = {
-  anthropic: { env: 'ANTHROPIC_API_KEY', gen: 'claude-haiku-4-5', judge: 'claude-sonnet-5' },
+  anthropic: { env: 'ANTHROPIC_API_KEY', gen: 'claude-haiku-5-5', judge: 'claude-opus-5-6' },
   openai: { env: 'OPENAI_API_KEY', gen: 'gpt-4.1-mini', judge: 'gpt-4.1' },
   gemini: { env: 'GEMINI_API_KEY', gen: 'gemini-2.5-flash', judge: 'gemini-2.5-pro' },
 };
@@ -66,7 +66,7 @@ async function assertOk(res, provider) {
 }
 
 // --- one text completion, provider-agnostic ---------------------------------
-export async function complete({ provider, apiKey, model, system, messages, maxTokens = 700 }) {
+export async function complete({ provider, apiKey, model, system, messages, maxTokens = 8000 }) {
   return withRetry(() => callProvider({ provider, apiKey, model, system, messages, maxTokens }));
 }
 
@@ -108,14 +108,14 @@ async function callOpenAI({ apiKey, model, system, messages, maxTokens }) {
 }
 
 async function callGemini({ apiKey, model, system, messages, maxTokens }) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
   const contents = messages.map((m) => ({
     role: m.role === 'assistant' ? 'model' : 'user',
     parts: [{ text: m.content }],
   }));
   const res = await fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
       contents,

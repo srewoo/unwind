@@ -1,0 +1,13 @@
+/* Shared by help.html and privacy.html. Same tokens as src/ui/app.css. */
+:root { color-scheme: light dark; --bg: #faf9f5; --text: #26302b; --muted: #5d665f; --line: #dcdcd1; --accent: #14684f; }
+@media (prefers-color-scheme: dark) { :root { --bg: #161a18; --text: #e3e8e4; --muted: #9ba69f; --line: #323a36; --accent: #7fcaae; } }
+body { margin: 0; padding: 48px 20px 80px; background: var(--bg); color: var(--text); font: 1rem/1.65 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+main { max-width: 640px; margin: 0 auto; }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 12px; letter-spacing: -.01em; }
+h2 { font-size: 1.125rem; margin: 32px 0 8px; }
+p, ul { margin: 0 0 12px; }
+ul { padding-left: 20px; }
+li { margin-bottom: 6px; }
+a { color: var(--accent); }
+.muted { color: var(--muted); font-size: .9375rem; }
+.key { padding: 14px 16px; border: 1px solid var(--accent); border-radius: 10px; margin: 20px 0; }

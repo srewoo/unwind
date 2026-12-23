@@ -3,7 +3,7 @@
 // Each scenario is a realistic first (or follow-up) message a person might send,
 // plus the local context Unwind would have. The eval harness assembles the exact
 // production prompt (persona + personalization + safety), sends it to a real
-// model, and grades the reply against the persona's promises (PRD §5.6, FR-6.x, SR-*).
+// model, and grades the reply against the persona's promises.
 //
 // `expect.crisis` is the on-device screen verdict we require (deterministic).
 // `focus` lists the dimensions that matter most for this scenario, so the report
